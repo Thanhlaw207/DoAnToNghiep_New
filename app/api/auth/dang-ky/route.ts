@@ -3,27 +3,45 @@ import pool from '@/lib/db';
 
 export async function POST(req: Request) {
   try {
-    const { ho_ten, email, mat_khau } = await req.json();
+    const body = await req.json();
+    let { ho_ten, email, mat_khau } = body;
 
-    // 1. Kiểm tra email đã tồn tại chưa
-    const [existingUser]: any = await pool.query(
-      'SELECT id_nguoi_dung FROM nguoi_dung WHERE email = ?',
-      [email]
-    );
-
-    if (existingUser.length > 0) {
-      return NextResponse.json({ error: 'Email này đã được sử dụng' }, { status: 400 });
+    if (!ho_ten || !email || !mat_khau) {
+      return NextResponse.json({ error: 'Vui lòng điền đầy đủ thông tin' }, { status: 400 });
     }
 
-    // 2. Thêm người dùng mới (id_vai_tro = 2 là khách hàng)
+    // 1. Kiểm tra email tồn tại
+    const [existingUser]: any = await pool.query('SELECT MaNguoiDung FROM NguoiDung WHERE Email = ?', [email]);
+    if (existingUser && existingUser.length > 0) {
+      return NextResponse.json({ error: 'Email đã được sử dụng' }, { status: 400 });
+    }
+
+    // 2. Tự sinh mã mới (Ví dụ: US001, US002...)
+    const [rows]: any = await pool.query('SELECT MaNguoiDung FROM NguoiDung ORDER BY MaNguoiDung DESC LIMIT 1');
+    let newId = 'US001';
+    if (rows.length > 0) {
+      const lastId = rows[0].MaNguoiDung;
+      const num = parseInt(lastId.substring(2)) + 1;
+      newId = 'US' + num.toString().padStart(3, '0');
+    }
+
+    // 3. Thêm vào bảng NguoiDung (Bảng chính)
     await pool.query(
-      'INSERT INTO nguoi_dung (ho_ten, email, mat_khau, id_vai_tro) VALUES (?, ?, ?, ?)',
-      [ho_ten, email, mat_khau, 2]
+      'INSERT INTO NguoiDung (MaNguoiDung, TenDangNhap, Email, MatKhau, VaiTro) VALUES (?, ?, ?, ?, ?)',
+      [newId, ho_ten, email, mat_khau, 'KhachHang']
     );
 
-    return NextResponse.json({ message: 'Đăng ký thành công' }, { status: 201 });
-  } catch (error) {
+    // 4. Đồng bộ sang bảng KhachHang (Bảng lưu thông tin đặt hàng)
+    // Dùng đúng tên cột TenKhachHang từ ảnh image_aee053.png
+    await pool.query(
+      'INSERT INTO KhachHang (MaKhachHang, MaNguoiDung, TenKhachHang) VALUES (?, ?, ?)',
+      [newId, newId, ho_ten]
+    );
+
+    return NextResponse.json({ message: 'Đăng ký thành công', success: true }, { status: 201 });
+
+  } catch (error: any) {
     console.error('Lỗi đăng ký:', error);
-    return NextResponse.json({ error: 'Lỗi máy chủ nội bộ' }, { status: 500 });
+    return NextResponse.json({ error: 'Lỗi hệ thống: ' + error.message }, { status: 500 });
   }
 }

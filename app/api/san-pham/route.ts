@@ -1,39 +1,105 @@
-import ket_noi_db from '@/lib/db';
+import db_pool from '@/lib/db';
 import { NextResponse } from 'next/server';
 
-// 1. LẤY DANH SÁCH (READ)
+//export const config = {
+//  api: { bodyParser: { sizeLimit: '10mb' } },
+//};
+
+// 1. GET: Lấy danh sách sản phẩm
 export async function GET() {
-  const db = await ket_noi_db();
-  const [rows] = await db.execute('SELECT * FROM San_Pham ORDER BY id_san_pham DESC');
-  return NextResponse.json(rows);
+  try {
+    const query = `
+      SELECT sp.*, dm.TenDanhMuc 
+      FROM SanPham sp
+      LEFT JOIN DanhMuc dm ON sp.MaDanhMuc = dm.MaDanhMuc
+      ORDER BY sp.NgayTao DESC
+    `;
+    const [rows]: any = await db_pool.query(query);
+    return NextResponse.json({ success: true, danh_sach: rows }); 
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
 }
 
-// 2. THÊM MỚI (CREATE)
+// 2. POST: Thêm mới sản phẩm (Đã sửa lỗi số lượng cột)
 export async function POST(request: Request) {
-  const data = await request.json();
-  const db = await ket_noi_db();
-  await db.execute(
-    'INSERT INTO San_Pham (ten_san_pham, gia_ban, hinh_anh, so_luong_kho) VALUES (?, ?, ?, ?)',
-    [data.ten_san_pham, data.gia_ban, data.hinh_anh, data.so_luong_kho]
-  );
-  return NextResponse.json({ message: "Thêm thành công" });
+  try {
+    const data = await request.json();
+    
+    // Tự tạo MaSanPham nếu chưa có (ví dụ: 'SP' + thời gian)
+    const maSanPham = data.MaSanPham || 'SP' + Date.now().toString().slice(-6);
+    
+    const query = `
+      INSERT INTO SanPham (
+        MaSanPham, MaDanhMuc, TenSanPham, ThuongHieu, GiaBan, GiaKhuyenMai, 
+        SoLuongTon, MoTa, HinhAnh, TrangThai
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ConHang')
+    `;
+    
+    await db_pool.execute(query, [
+      maSanPham, 
+      data.MaDanhMuc, // Giữ nguyên chuỗi (vd: 'DM001')
+      data.TenSanPham, 
+      data.ThuongHieu || 'Apple', 
+      Number(data.GiaBan) || 0, 
+      data.GiaKhuyenMai ? Number(data.GiaKhuyenMai) : null,
+      Number(data.SoLuongTon) || 0, 
+      data.MoTa || '', 
+      data.HinhAnh || ''
+    ]);
+
+    return NextResponse.json({ success: true, message: "Thêm thành công!" });
+  } catch (error: any) {
+    console.error("❌ LỖI POST:", error.message);
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
 }
 
-// 3. CẬP NHẬT (UPDATE)
+// 3. PUT: Cập nhật sản phẩm
 export async function PUT(request: Request) {
-  const data = await request.json();
-  const db = await ket_noi_db();
-  await db.execute(
-    'UPDATE San_Pham SET ten_san_pham=?, gia_ban=?, hinh_anh=?, so_luong_kho=? WHERE id_san_pham=?',
-    [data.ten_san_pham, data.gia_ban, data.hinh_anh, data.so_luong_kho, data.id_san_pham]
-  );
-  return NextResponse.json({ message: "Sửa thành công" });
+  try {
+    const data = await request.json();
+    const { MaSanPham, MaDanhMuc, TenSanPham, ThuongHieu, GiaBan, GiaKhuyenMai, SoLuongTon, MoTa, HinhAnh } = data;
+
+    if (!MaSanPham) {
+      return NextResponse.json({ success: false, error: "Thiếu mã sản phẩm!" }, { status: 400 });
+    }
+
+    const query = `
+      UPDATE SanPham 
+      SET MaDanhMuc = ?, TenSanPham = ?, ThuongHieu = ?, GiaBan = ?, GiaKhuyenMai = ?, 
+          SoLuongTon = ?, MoTa = ?, HinhAnh = ?
+      WHERE MaSanPham = ?
+    `;
+
+    await db_pool.execute(query, [
+      MaDanhMuc, // Giữ nguyên chuỗi
+      TenSanPham,
+      ThuongHieu || 'Apple',
+      Number(GiaBan) || 0,
+      GiaKhuyenMai ? Number(GiaKhuyenMai) : null,
+      Number(SoLuongTon) || 0,
+      MoTa || '',
+      HinhAnh || '',
+      MaSanPham // Giữ nguyên chuỗi
+    ]);
+
+    return NextResponse.json({ success: true, message: "Cập nhật thành công!" });
+  } catch (error: any) {
+    console.error("❌ LỖI PUT:", error.message);
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
 }
 
-// 4. XÓA (DELETE)
+// 4. DELETE: Xóa sản phẩm
 export async function DELETE(request: Request) {
-  const { id } = await request.json();
-  const db = await ket_noi_db();
-  await db.execute('DELETE FROM San_Pham WHERE id_san_pham = ?', [id]);
-  return NextResponse.json({ message: "Đã xóa sản phẩm" });
+  try {
+    const { MaSanPham } = await request.json();
+    if (!MaSanPham) return NextResponse.json({ success: false, error: "Thiếu mã!" }, { status: 400 });
+
+    await db_pool.execute(`DELETE FROM SanPham WHERE MaSanPham = ?`, [MaSanPham]);
+    return NextResponse.json({ success: true, message: "Xóa thành công!" });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
 }

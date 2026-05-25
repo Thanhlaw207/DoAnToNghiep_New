@@ -1,157 +1,311 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { 
+  Plus, Search, RefreshCcw, MoreVertical, 
+  Package, DollarSign, Layers, Image as ImageIcon, 
+  Edit3, Trash2, X, CheckCircle2, AlertCircle 
+} from 'lucide-react';
 
-export default function QuanLySanPhamFull() {
+export default function QuanLySanPham() {
   const [danh_sach, setDanhSach] = useState([]);
   const [dang_sua, setDangSua] = useState(false);
-  const [form, setForm] = useState({ id_san_pham: '', ten_san_pham: '', gia_ban: '', hinh_anh: '', so_luong_kho: '' });
+  const [dang_tai, setDangTai] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
 
+  // Khởi tạo form chuẩn theo cấu trúc dữ liệu database
+  const giá_trị_gốc_form = { 
+    MaSanPham: '', 
+    MaDanhMuc: '', 
+    TenSanPham: '', 
+    ThuongHieu: 'Apple', 
+    GiaBan: '', 
+    SoLuongTon: '', 
+    MoTa: '', 
+    HinhAnh: '' 
+  };
+
+  const [form, setForm] = useState(giá_trị_gốc_form);
+
+  // 1. TẢI DỮ LIỆU: Đã sửa về đúng ngõ API thực tế /api/san-pham
   const tai_du_lieu = async () => {
-    const res = await fetch('/api/san-pham');
-    const data = await res.json();
-    setDanhSach(data);
+    try {
+      setDangTai(true);
+      const res = await fetch('/api/san-pham');
+      const data = await res.json();
+      if (data.success) {
+        // Đọc đúng mảng danh_sach mà API route trả về
+        setDanhSach(data.danh_sach || []);
+      }
+    } catch (error) {
+      console.error("Lỗi fetch dữ liệu sản phẩm:", error);
+    } finally {
+      setDangTai(false);
+    }
   };
 
   useEffect(() => { tai_du_lieu(); }, []);
 
-  // --- HÀM XỬ LÝ CHỌN ẢNH TỪ MÁY TÍNH ---
-  const xu_ly_chon_anh = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        // Biến ảnh thành chuỗi Base64 để lưu vào DB
-        setForm({ ...form, hinh_anh: reader.result as string });
-      };
-      reader.readAsDataURL(file);
-    }
-  };
+  // 2. LỌC TÌM KIẾM
+  const filteredProducts = danh_sach.filter((sp: any) => 
+    sp.TenSanPham?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    sp.ThuongHieu?.toLowerCase().includes(searchTerm.toLowerCase())
+  );
 
+  // 3. XỬ LÝ LƯU (THÊM / SỬA)
   const xu_ly_luu = async (e: any) => {
     e.preventDefault();
     const phuong_thuc = dang_sua ? 'PUT' : 'POST';
-    const res = await fetch('/api/san-pham', {
-      method: phuong_thuc,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(form)
-    });
+    
+    const payload = {
+      ...form,
+      MaDanhMuc: Number(form.MaDanhMuc),
+      GiaBan: Number(form.GiaBan),      
+      SoLuongTon: Number(form.SoLuongTon)
+    };
 
-    if (res.ok) {
-      alert(dang_sua ? "Đã cập nhật máy!" : "Đã nhập máy mới!");
-      lam_moi_form();
-      tai_du_lieu();
+    try {
+      const res = await fetch('/api/san-pham', {
+        method: phuong_thuc,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      
+      if (data.success) {
+        alert(dang_sua ? "Cập nhật sản phẩm thành công!" : "Thêm sản phẩm mới thành công!");
+        setForm(giá_trị_gốc_form);
+        setDangSua(false);
+        tai_du_lieu(); // Kéo lại dữ liệu để bảng bên phải tự động nạp máy mới
+      } else {
+        alert("Lỗi từ hệ thống: " + data.error);
+      }
+    } catch (error) { 
+      alert("Lỗi kết nối đến server!"); 
     }
   };
 
+  // 4. XỬ LÝ XÓA
   const xu_ly_xoa = async (id: number) => {
-    if (confirm("Sếp chắc chắn muốn xóa máy này khỏi kho chứ?")) {
+    if (!confirm("Bạn có chắc chắn muốn xóa thiết bị này?")) return;
+    try {
       const res = await fetch('/api/san-pham', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id })
+        body: JSON.stringify({ MaSanPham: id })
       });
-      if (res.ok) tai_du_lieu();
+      const data = await res.json();
+      if (data.success) {
+        alert("Xóa thiết bị thành công!");
+        tai_du_lieu();
+      } else {
+        alert("Không thể xóa: " + data.error);
+      }
+    } catch (error) { 
+      alert("Lỗi hệ thống!"); 
     }
   };
 
-  const lam_moi_form = () => {
-    setForm({ id_san_pham: '', ten_san_pham: '', gia_ban: '', hinh_anh: '', so_luong_kho: '' });
-    setDangSua(false);
-    // Reset ô chọn file (nếu cần)
-    const fileInput = document.getElementById('file-upload') as HTMLInputElement;
-    if (fileInput) fileInput.value = "";
-  };
-
   return (
-    <div className="p-8">
-      <h1 className="text-2xl font-black text-slate-800 mb-8">Điều hành Kho hàng</h1>
-
-      {/* FORM CHI TIẾT */}
-      <div className="bg-white p-6 rounded-xl border border-blue-100 shadow-sm mb-8">
-        <h2 className="text-sm font-bold uppercase text-blue-600 mb-4">{dang_sua ? 'Chỉnh sửa thông tin máy' : 'Nhập máy mới vào kho'}</h2>
-        <form onSubmit={xu_ly_luu} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+    <div className="space-y-6 p-2">
+      {/* HEADER TÌM KIẾM */}
+      <div className="flex justify-between items-end">
+        <div>
+          <h1 className="text-2xl font-black text-slate-800 uppercase tracking-tighter">Quản lý kho hàng</h1>
+          <p className="text-sm text-slate-500 font-medium">Hệ thống quản lý xuất nhập tồn DidongQA</p>
+        </div>
+        
+        <div className="flex gap-3">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
             <input 
-              type="text" placeholder="Tên máy" value={form.ten_san_pham}
-              className="p-3 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-blue-400 text-sm md:col-span-2"
-              onChange={(e) => setForm({...form, ten_san_pham: e.target.value})} required
-            />
-            <input 
-              type="number" placeholder="Giá bán" value={form.gia_ban}
-              className="p-3 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-blue-400 text-sm"
-              onChange={(e) => setForm({...form, gia_ban: e.target.value})} required
-            />
-            <input 
-              type="number" placeholder="Số lượng" value={form.so_luong_kho}
-              className="p-3 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-blue-400 text-sm"
-              onChange={(e) => setForm({...form, so_luong_kho: e.target.value})} required
+              type="text" 
+              placeholder="Tìm tên máy, thương hiệu..." 
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-9 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none w-72 shadow-sm transition-all"
             />
           </div>
+          <button onClick={tai_du_lieu} className="p-2.5 bg-white border border-slate-200 rounded-xl hover:text-blue-600 shadow-sm transition-all">
+            <RefreshCcw size={20} className={dang_tai ? 'animate-spin' : ''} />
+          </button>
+        </div>
+      </div>
 
-          <div className="flex items-center space-x-6 p-4 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-            <div className="flex-1">
-              <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Hình ảnh sản phẩm (Từ máy tính)</label>
-              <input 
-                id="file-upload"
-                type="file" 
-                accept="image/*" 
-                onChange={xu_ly_chon_anh}
-                className="text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-blue-100 file:text-blue-700 hover:file:bg-blue-200 cursor-pointer"
-              />
-            </div>
-            {form.hinh_anh && (
-              <div className="text-center">
-                <p className="text-[10px] font-bold text-slate-400 uppercase mb-1">Xem trước</p>
-                <img src={form.hinh_anh} className="w-16 h-16 object-contain rounded-lg border border-white shadow-sm bg-white" />
-              </div>
+      <div className="flex gap-6 items-start">
+        {/* FORM NHẬP LIỆU */}
+        <aside className="w-[380px] bg-white border border-slate-100 rounded-[2.5rem] p-8 shadow-xl shadow-slate-200/50 sticky top-6">
+          <div className="mb-6 flex items-center justify-between">
+            <h2 className="text-[11px] font-black uppercase tracking-widest text-blue-600">
+              {dang_sua ? 'Cập nhật thiết bị' : 'Thiết lập máy mới'}
+            </h2>
+            {dang_sua && (
+              <button type="button" onClick={() => { setDangSua(false); setForm(giá_trị_gốc_form); }}>
+                <X size={18} className="text-slate-400 hover:text-rose-500" />
+              </button>
             )}
           </div>
 
-          <div className="flex space-x-2">
-            <button className={`flex-1 p-3 rounded-lg font-bold text-white shadow-lg transition-all ${dang_sua ? 'bg-amber-500 shadow-amber-100' : 'bg-blue-600 shadow-blue-100'}`}>
-              {dang_sua ? 'Cập nhật thay đổi' : 'Lưu sản phẩm vào kho'}
-            </button>
-            {dang_sua && <button type="button" onClick={lam_moi_form} className="p-3 bg-slate-200 rounded-lg font-bold text-slate-600">Hủy</button>}
-          </div>
-        </form>
-      </div>
+          <form onSubmit={xu_ly_luu} className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-black uppercase text-slate-400 ml-1">Tên sản phẩm</label>
+              <input 
+                type="text" value={form.TenSanPham}
+                className="w-full bg-slate-50 border-none rounded-2xl py-3 px-4 outline-none focus:ring-2 focus:ring-blue-500 transition-all text-sm font-bold text-slate-700"
+                onChange={(e) => setForm({...form, TenSanPham: e.target.value})} required
+              />
+            </div>
 
-      {/* BẢNG CHI TIẾT */}
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-[#f8faff] text-slate-500 font-bold border-b border-slate-100">
-            <tr>
-              <th className="p-4">Sản phẩm</th>
-              <th className="p-4 text-center">Trạng thái</th>
-              <th className="p-4 text-center">Giá niêm yết</th>
-              <th className="p-4 text-center">Tồn</th>
-              <th className="p-4 text-right">Quản lý</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {danh_sach.map((sp: any) => (
-              <tr key={sp.id_san_pham} className="hover:bg-blue-50/10 transition-colors group">
-                <td className="p-4 flex items-center space-x-3">
-                  <div className="w-12 h-12 flex items-center justify-center bg-slate-50 rounded-lg border border-slate-100 overflow-hidden">
-                    <img src={sp.hinh_anh} className="w-10 h-10 object-contain group-hover:scale-110 transition-transform" />
-                  </div>
-                  <span className="font-bold text-slate-700">{sp.ten_san_pham}</span>
-                </td>
-                <td className="p-4 text-center">
-                  <span className={`px-2 py-1 rounded text-[10px] font-black uppercase ${sp.so_luong_kho > 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>
-                    {sp.so_luong_kho > 0 ? 'Sẵn hàng' : 'Hết hàng'}
-                  </span>
-                </td>
-                <td className="p-4 text-center font-bold text-blue-600">{Number(sp.gia_ban).toLocaleString()}đ</td>
-                <td className="p-4 text-center font-medium text-slate-500">{sp.so_luong_kho}</td>
-                <td className="p-4 text-right space-x-3">
-                  <button onClick={() => { setForm(sp); setDangSua(true); window.scrollTo({top: 0, behavior: 'smooth'}); }} className="text-blue-500 font-bold hover:underline">Sửa</button>
-                  <button onClick={() => xu_ly_xoa(sp.id_san_pham)} className="text-slate-300 hover:text-rose-500 font-bold">Xóa</button>
-                </td>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-black uppercase text-slate-400 ml-1">Danh mục</label>
+                <select 
+                  className="w-full bg-slate-50 border-none rounded-2xl py-3 px-3 outline-none focus:ring-2 focus:ring-blue-500 text-xs font-bold text-slate-700"
+                  value={form.MaDanhMuc}
+                  onChange={(e) => setForm({...form, MaDanhMuc: e.target.value})} 
+                  required
+                >
+                  <option value="">Chọn loại hàng</option>
+                  <option value="DM001">Điện thoại</option>
+                  <option value="DM002">Máy tính</option>
+                  <option value="DM003">Âm thanh</option>
+                  <option value="DM004">Đồng hồ</option>
+                  <option value="DM005">Tablet</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-black uppercase text-slate-400 ml-1">Tồn kho</label>
+                <input 
+                  type="number" value={form.SoLuongTon}
+                  className="w-full bg-slate-50 border-none rounded-2xl py-3 px-4 outline-none focus:ring-2 focus:ring-blue-500 text-sm font-bold text-slate-700"
+                  onChange={(e) => setForm({...form, SoLuongTon: e.target.value})} required
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-black uppercase text-slate-400 ml-1">Giá bán niêm yết (₫)</label>
+              <input 
+                type="number" value={form.GiaBan}
+                className="w-full bg-slate-50 border-none rounded-2xl py-3 px-4 outline-none focus:ring-2 focus:ring-blue-500 font-black text-lg text-blue-600"
+                onChange={(e) => setForm({...form, GiaBan: e.target.value})} required
+              />
+            </div>
+
+            <div className="space-y-1.5">
+               <label className="text-[10px] font-black uppercase text-slate-400 ml-1">Ảnh thiết bị</label>
+               <div className="border-2 border-dashed border-slate-100 rounded-3xl p-4 bg-slate-50 flex flex-col items-center justify-center relative group min-h-[140px] transition-all hover:bg-slate-100">
+                  {form.HinhAnh ? (
+                    <img src={form.HinhAnh} className="w-24 h-24 object-contain drop-shadow-2xl" alt="Preview" />
+                  ) : (
+                    <div className="flex flex-col items-center gap-2">
+                      <ImageIcon size={24} className="text-slate-300" />
+                      <span className="text-[9px] font-black text-slate-300 uppercase tracking-widest">Tải ảnh lên</span>
+                    </div>
+                  )}
+                  <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" onChange={(e:any) => {
+                    if(e.target.files?.[0]) {
+                      const reader = new FileReader();
+                      reader.onloadend = () => setForm({...form, HinhAnh: reader.result as string});
+                      reader.readAsDataURL(e.target.files[0]);
+                    }
+                  }} />
+               </div>
+            </div>
+
+            <button type="submit" className={`w-full py-4 rounded-2xl font-black text-[10px] uppercase tracking-[0.2em] transition-all shadow-lg ${
+              dang_sua ? 'bg-amber-500 text-white shadow-amber-200' : 'bg-slate-900 text-white shadow-slate-200'
+            } hover:-translate-y-1 active:scale-95`}>
+              {dang_sua ? 'Xác nhận cập nhật' : 'Thêm vào kho hàng'}
+            </button>
+          </form>
+        </aside>
+
+        {/* BẢNG DANH SÁCH */}
+        <main className="flex-1 bg-white border border-slate-100 rounded-[2.5rem] shadow-xl shadow-slate-200/50 overflow-hidden">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50/50 border-b border-slate-100">
+                <th className="px-6 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest">Sản phẩm</th>
+                <th className="px-6 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest">Loại</th>
+                <th className="px-6 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest text-center">Tồn kho</th>
+                <th className="px-6 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Giá bán</th>
+                <th className="px-6 py-5 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Thao tác</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {dang_tai ? (
+                <tr><td colSpan={5} className="p-24 text-center text-[10px] font-black text-blue-500 animate-pulse uppercase tracking-[0.4em]">Đang đồng bộ kho...</td></tr>
+              ) : filteredProducts.map((sp: any) => (
+                <tr key={sp.MaSanPham} className="group hover:bg-blue-50/30 transition-all">
+                  <td className="px-6 py-5">
+                    <div className="flex items-center gap-4">
+                      <div className="w-14 h-14 rounded-2xl border border-slate-100 bg-white p-2 flex items-center justify-center group-hover:scale-110 transition-transform shadow-sm">
+                        {/* Phòng trường hợp HinhAnh bị lỗi hoặc trống, hiển thị mã màu hoặc icon thay thế */}
+                        <img 
+                          src={sp.HinhAnh && sp.HinhAnh.startsWith('data:') ? sp.HinhAnh : 'https://placehold.co/100x100/f8fafc/64748b?text=QA'} 
+                          className="max-h-full object-contain rounded-lg" 
+                          alt="product" 
+                        />
+                      </div>
+                      <div>
+                        <p className="font-bold text-slate-700 text-sm tracking-tight">{sp.TenSanPham}</p>
+                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tighter">ID: QA-{sp.MaSanPham}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-6 py-5">
+                    <span className="text-[9px] font-black text-slate-500 bg-slate-100 px-3 py-1 rounded-lg uppercase">
+                      {sp.TenDanhMuc || 'Chưa phân loại'}
+                    </span>
+                  </td>
+                  <td className="px-6 py-5 text-center">
+                    <div className="flex flex-col items-center gap-1">
+                      <span className={`text-sm font-black ${sp.SoLuongTon < 5 ? 'text-rose-500' : 'text-slate-700'}`}>
+                        {sp.SoLuongTon}
+                      </span>
+                      {sp.SoLuongTon < 5 ? (
+                        <span className="text-[8px] font-black text-rose-500 uppercase flex items-center gap-1">
+                          <AlertCircle size={10} /> Sắp hết
+                        </span>
+                      ) : (
+                        <span className="text-[8px] font-black text-emerald-500 uppercase flex items-center gap-1">
+                          <CheckCircle2 size={10} /> Sẵn sàng
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td className="px-6 py-5 text-right font-black text-slate-800 text-sm">
+                    {Number(sp.GiaBan).toLocaleString('vi-VN')}₫
+                  </td>
+                  <td className="px-6 py-5">
+                    <div className="flex justify-end gap-2">
+                      <button 
+                        type="button"
+                        onClick={() => { setForm(sp); setDangSua(true); }}
+                        className="p-2 text-slate-400 hover:text-blue-600 hover:bg-white rounded-xl transition-all shadow-sm border border-transparent hover:border-slate-100"
+                      >
+                        <Edit3 size={16} />
+                      </button>
+                      <button 
+                        type="button"
+                        onClick={() => xu_ly_xoa(sp.MaSanPham)}
+                        className="p-2 text-slate-400 hover:text-rose-500 hover:bg-white rounded-xl transition-all shadow-sm border border-transparent hover:border-slate-100"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!dang_tai && filteredProducts.length === 0 && (
+            <div className="py-20 text-center flex flex-col items-center gap-3 opacity-20">
+              <Package size={48} />
+              <p className="text-[10px] font-black uppercase tracking-[0.2em]">Kho hàng trống</p>
+            </div>
+          )}
+        </main>
       </div>
     </div>
   );
